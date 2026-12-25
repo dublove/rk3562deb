@@ -5217,6 +5217,11 @@ mkdir -p "${ROOTFS_MNT}/etc/systemd/system/getty.target.wants"
 ln -sf /lib/systemd/system/serial-getty@.service \
     "${ROOTFS_MNT}/etc/systemd/system/getty.target.wants/serial-getty@ttyS0.service"
 
+# 12b. Doogee U9 specific userspace
+if [ "${RKDEBIAN_BOARD:-u10}" = "u9" ]; then
+    bash "${ROOT_DIR}/tools/u9/apply-rootfs.sh" "${ROOTFS_MNT}"
+fi
+
 # 13. Cleanup package caches to reduce rootfs size before image packing
 echo "[*] Cleaning apt caches and temporary files..."
 chroot "${ROOTFS_MNT}" bash -c 'apt-get clean || true'

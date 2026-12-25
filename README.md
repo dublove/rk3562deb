@@ -38,6 +38,29 @@ The resulting image is written to an SD card. Insert it and power on — the tab
 
 ---
 
+## Doogee U9
+
+Build with `./build.sh all --board u9` (the default stays `u10`), or convert a finished U10 image with `tools/u9/make-u9-image.sh`.
+
+Developed on one Doogee U9 EEA with the older "D3" board (3 GB RAM, Android build `20240704`). Differences from the U10:
+
+| Part | U9 |
+|------|----|
+| Rear camera | OV5648 at `0x36`, FP5510 focus motor |
+| Front camera | GC2355 at `0x3c`, 1 lane |
+| Camera reset | GPIO3_B5 is shared by both cameras, so it is held released from boot |
+| GPU rail | Capped at 1.045 V, as in the stock U9 device tree |
+| Accelerometer | SC7A20, started by `rk-accel-on.service`, with a U9 mount matrix |
+
+Known limits:
+
+- Both cameras deliver raw frames, but neither works in normal apps yet. The webcam bridge is written for the U10 sensors and is off by default on the U9.
+- The tablet froze once while the rear focus motor was being moved. The cause is not confirmed.
+- The stock U9 firmware also supports a second display panel, which is not supported here.
+- `./build.sh all --board u9` has not been run end to end. The kernel and device trees were built separately, and the published image was converted from `release-18102026`.
+
+---
+
 ## What Works
 
 | Feature | Status |

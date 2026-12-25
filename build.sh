@@ -33,6 +33,8 @@ RKDEBIAN_DISPLAY_SERVER="${RKDEBIAN_DISPLAY_SERVER:-wayland}"
 RKDEBIAN_UI_SESSION="${RKDEBIAN_UI_SESSION:-phosh}"
 RKDEBIAN_GPU_STACK="${RKDEBIAN_GPU_STACK:-panfrost}"
 RKDEBIAN_CPU_GOVERNOR="${RKDEBIAN_CPU_GOVERNOR:-performance}"
+# Target tablet: u10 (default) or u9
+RKDEBIAN_BOARD="${RKDEBIAN_BOARD:-u10}"
 RKDEBIAN_FORCE_CLEAN_ROOTFS="${RKDEBIAN_FORCE_CLEAN_ROOTFS:-0}"
 
 CROSS_COMPILE="aarch64-linux-gnu-"
@@ -69,6 +71,7 @@ Options:
   --gpu-stack {mali|panfrost}
   --display-server {auto|wayland|x11}
   --cpu-governor VALUE
+  --board {u10|u9}
   --force-clean-rootfs
   --no-force-clean-rootfs
   -h, --help
@@ -116,6 +119,15 @@ parse_args() {
                 RKDEBIAN_CPU_GOVERNOR="${1#*=}"
                 shift
                 ;;
+            --board)
+                [ "$#" -ge 2 ] || { echo "[-] Error: --board requires a value."; exit 1; }
+                RKDEBIAN_BOARD="$2"
+                shift 2
+                ;;
+            --board=*)
+                RKDEBIAN_BOARD="${1#*=}"
+                shift
+                ;;
             --force-clean-rootfs)
                 RKDEBIAN_FORCE_CLEAN_ROOTFS=1
                 shift
@@ -157,6 +169,19 @@ export RKDEBIAN_DISPLAY_SERVER
 export RKDEBIAN_UI_SESSION
 export RKDEBIAN_GPU_STACK
 export RKDEBIAN_CPU_GOVERNOR
+export RKDEBIAN_BOARD
+
+case "${RKDEBIAN_BOARD}" in
+    u10) ;;
+    u9)
+        KERNEL_DTB="rk3562-doogee-u9.dtb"
+        KERNEL_DTB_PANFROST="rk3562-doogee-u9-panfrost.dtb"
+        ;;
+    *)
+        echo "[-] Error: unsupported RKDEBIAN_BOARD=${RKDEBIAN_BOARD} (expected u10 or u9)."
+        exit 1
+        ;;
+esac
 export RKDEBIAN_FORCE_CLEAN_ROOTFS
 
 echo "[*] Build profile: session=${RKDEBIAN_UI_SESSION} gpu=${RKDEBIAN_GPU_STACK} display=${RKDEBIAN_DISPLAY_SERVER} clean_rootfs=${RKDEBIAN_FORCE_CLEAN_ROOTFS}"
@@ -384,7 +409,7 @@ sanitize_kbuild_cmd_files() {
 }
 
 run_build_rootfs() {
-    local preserve_env="RKDEBIAN_FORCE_CLEAN_ROOTFS,ROOTFS_IMAGE_SIZE,ROOTFS_HEADROOM_MB,ROOTFS_MIN_MB,RKDEBIAN_DISPLAY_SERVER,RKDEBIAN_GPU_STACK,RKDEBIAN_UI_SESSION,RKDEBIAN_CPU_GOVERNOR,RKDEBIAN_PREINSTALL_FREETUBE,RKDEBIAN_MINIMIZE_IMAGE"
+    local preserve_env="RKDEBIAN_FORCE_CLEAN_ROOTFS,ROOTFS_IMAGE_SIZE,ROOTFS_HEADROOM_MB,ROOTFS_MIN_MB,RKDEBIAN_DISPLAY_SERVER,RKDEBIAN_GPU_STACK,RKDEBIAN_UI_SESSION,RKDEBIAN_CPU_GOVERNOR,RKDEBIAN_BOARD,RKDEBIAN_PREINSTALL_FREETUBE,RKDEBIAN_MINIMIZE_IMAGE"
     if [ "${EUID}" -eq 0 ]; then
         bash "${ROOT_DIR}/build_rootfs.sh"
     else
@@ -688,6 +713,25 @@ build_kernel() {
         fi
     fi
 
+    # Doogee U9 device trees.
+    local u9_makefile="arch/arm64/boot/dts/rockchip/Makefile"
+    if [ "${RKDEBIAN_BOARD}" = "u9" ] && ! grep -q "rk3562-doogee-u9.dtb" "${u9_makefile}"; then
+        echo 'dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3562-doogee-u9.dtb rk3562-doogee-u9-panfrost.dtb' >> "${u9_makefile}"
+    fi
+
+    # Power key wake: arm the key IRQ as a wake source across suspend.
+    # Rebuilt from the published release-18102026 kernel, whose source is not in this repo.
+    if ! grep -q "rk805_pwrkey_suspend" drivers/input/misc/rk805-pwrkey.c; then
+        git apply --whitespace=nowarn "${ROOT_DIR}/overlay/kernel-patches/rk805-pwrkey-wake-irq.patch" || {
+            echo "[-] Error: failed to apply power key wake patch."; exit 1; }
+    fi
+
+    # Report a CPU model name so desktop "About" pages are not blank.
+    if ! grep -q "Rockchip RK3562" arch/arm64/kernel/cpuinfo.c; then
+        git apply --whitespace=nowarn "${ROOT_DIR}/overlay/kernel-patches/arm64-cpuinfo-rk3562-model-name.patch" || {
+            echo "[-] Error: failed to apply cpuinfo patch."; exit 1; }
+    fi
+
     # Use the configured defconfig, with a rockchip fallback if needed.
     if [ ! -f "arch/arm64/configs/${KERNEL_DEFCONFIG}" ]; then
         echo "Warning: ${KERNEL_DEFCONFIG} not found. Attempting rockchip_linux_defconfig..."
@@ -729,6 +773,9 @@ build_kernel() {
         scripts/config --enable GS_SC7A20 || true
         scripts/config --enable GS_DA223 || true
         scripts/config --enable GS_DA228E || true
+        # Doogee U9 front camera. Must be built in: rkcif drops sensors that are
+        # not registered by late_initcall, so a module loads too late.
+        scripts/config --enable VIDEO_GC2355 || true
         # Keep Rockchip ASoC options aligned with known-good newrk3562 audio.
         scripts/config --enable SND_CTL_FAST_LOOKUP || true
         scripts/config --enable SND_SOC_ROCKCHIP_ASRC || true

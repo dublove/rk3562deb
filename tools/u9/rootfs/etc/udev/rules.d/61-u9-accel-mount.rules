@@ -1,0 +1,2 @@
+# Doogee U9: SC7A20 x and z are reversed relative to the panel
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="gsensor", ENV{ACCEL_MOUNT_MATRIX}="-1, 0, 0; 0, 1, 0; 0, 0, -1"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Start the accelerometer for screen rotation
+ConditionPathExists=/dev/mma8452_daemon
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/rk-accel-on
+
+[Install]
+WantedBy=multi-user.target

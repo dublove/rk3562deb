@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Doogee U9 differences from the U10 tablet tree.
+ *
+ * Values come from the stock Android 13 device tree
+ * (DOOGEE-U9-EEA-Android13.0-20240704) and were checked on a U9 "D3" board.
+ */
+
+/ {
+	model = "Doogee U9 (RK3562 RK817 TABLET LP4)";
+};
+
+/* The stock U9 tree limits the GPU rail to 1.045 V (U10 tree: 1.10 V). */
+&vdd_gpu {
+	regulator-max-microvolt = <1045000>;
+};
+
+/*
+ * GPIO3_B5 resets BOTH cameras. If the rear driver owns it, it asserts reset
+ * whenever the rear camera idles and the front sensor stops answering on I2C.
+ * Keep it released from boot instead.
+ */
+&gpio3 {
+	camera-reset-hog {
+		gpio-hog;
+		gpios = <RK_PB5 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "camera-reset-shared";
+	};
+};
+
+/* U10 sensors are not fitted. */
+/delete-node/ &s5k4h5yb;
+/delete-node/ &s5k5e8;
+/delete-node/ &ov5648;
+
+&i2c4 {
+	/* Rear: OV5648, 2 lanes */
+	u9_ov5648: ov5648@36 {
+		status = "okay";
+		compatible = "ovti,ov5648";
+		reg = <0x36>;
+		clocks = <&cru CLK_CAM0_OUT2IO>;
+		clock-names = "xvclk";
+		pwdn-gpios = <&gpio3 RK_PB4 GPIO_ACTIVE_HIGH>;
+		avdd-supply = <&vcc_mipipwr>;
+		dovdd-supply = <&vcc1v8_dvp>;
+		dvdd-supply = <&vcc1v2_dvp>;
+		rockchip,camera-module-index = <0>;
+		rockchip,camera-module-facing = "back";
+		rockchip,camera-module-name = "HS5885-BNSM1018-V01";
+		rockchip,camera-module-lens-name = "default";
+		lens-focus = <&fp5510>;
+
+		port {
+			u9_ov5648_out: endpoint {
+				remote-endpoint = <&mipi_in_s5k4h5yb>;
+				data-lanes = <1 2>;
+			};
+		};
+	};
+
+	/* Front: GC2355. The stock tree says 2 lanes, the driver uses 1. */
+	u9_gc2355: gc2355@3c {
+		status = "okay";
+		compatible = "galaxycore,gc2355";
+		reg = <0x3c>;
+		clocks = <&cru CLK_CAM0_OUT2IO>;
+		clock-names = "xvclk";
+		pwdn-gpios = <&gpio3 RK_PC0 GPIO_ACTIVE_LOW>;
+		avdd-supply = <&vcc_mipipwr>;
+		dovdd-supply = <&vcc1v8_dvp>;
+		dvdd-supply = <&vcc1v2_dvp>;
+		rockchip,camera-module-index = <1>;
+		rockchip,camera-module-facing = "front";
+		rockchip,camera-module-name = "KYT-8789-V10";
+		rockchip,camera-module-lens-name = "default";
+
+		port {
+			u9_gc2355_out: endpoint {
+				remote-endpoint = <&mipi_in_s5k5e8>;
+				data-lanes = <1>;
+			};
+		};
+	};
+};
+
+&mipi_in_s5k4h5yb {
+	remote-endpoint = <&u9_ov5648_out>;
+};
+
+&mipi_in_s5k5e8 {
+	remote-endpoint = <&u9_gc2355_out>;
+	data-lanes = <1>;
+};
+
+/delete-node/ &mipi_in_ov5648;

@@ -1,0 +1,77 @@
+diff --git a/drivers/input/misc/rk805-pwrkey.c b/drivers/input/misc/rk805-pwrkey.c
+index 730a95497..96bff5f3e 100644
+--- a/drivers/input/misc/rk805-pwrkey.c
++++ b/drivers/input/misc/rk805-pwrkey.c
+@@ -16,6 +16,12 @@
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ 
++struct rk805_pwrkey {
++	struct input_dev *input;
++	int fall_irq;
++	int rise_irq;
++};
++
+ static irqreturn_t pwrkey_fall_irq(int irq, void *_pwr)
+ {
+ 	struct input_dev *pwr = _pwr;
+@@ -62,6 +68,7 @@ static void rk8xx_get_input_info(const char *device_name,
+ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ {
+ 	const char *input_name, *input_phys;
++	struct rk805_pwrkey *pwrkey;
+ 	struct input_dev *pwr;
+ 	int fall_irq, rise_irq;
+ 	struct device_node *np;
+@@ -119,12 +126,42 @@ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ 		return err;
+ 	}
+ 
+-	platform_set_drvdata(pdev, pwr);
++	pwrkey = devm_kzalloc(&pdev->dev, sizeof(*pwrkey), GFP_KERNEL);
++	if (!pwrkey)
++		return -ENOMEM;
++
++	pwrkey->input = pwr;
++	pwrkey->fall_irq = fall_irq;
++	pwrkey->rise_irq = rise_irq;
++	platform_set_drvdata(pdev, pwrkey);
+ 	device_init_wakeup(&pdev->dev, true);
+ 
+ 	return 0;
+ }
+ 
++static int __maybe_unused rk805_pwrkey_suspend(struct device *dev)
++{
++	struct rk805_pwrkey *pwrkey = dev_get_drvdata(dev);
++
++	if (device_may_wakeup(dev) && pwrkey && pwrkey->fall_irq >= 0)
++		enable_irq_wake(pwrkey->fall_irq);
++
++	return 0;
++}
++
++static int __maybe_unused rk805_pwrkey_resume(struct device *dev)
++{
++	struct rk805_pwrkey *pwrkey = dev_get_drvdata(dev);
++
++	if (device_may_wakeup(dev) && pwrkey && pwrkey->fall_irq >= 0)
++		disable_irq_wake(pwrkey->fall_irq);
++
++	return 0;
++}
++
++static SIMPLE_DEV_PM_OPS(rk805_pwrkey_pm_ops, rk805_pwrkey_suspend,
++			 rk805_pwrkey_resume);
++
+ static const struct platform_device_id rk8xx_pwrkey_id_table[] = {
+ 	{ "rk805-pwrkey", 0 },
+ 	{ "rk806-pwrkey", 0 },
+@@ -141,6 +178,7 @@ static struct platform_driver rk805_pwrkey_driver = {
+ 	.id_table = rk8xx_pwrkey_id_table,
+ 	.driver	= {
+ 		.name = "rk805-pwrkey",
++		.pm = &rk805_pwrkey_pm_ops,
+ 	},
+ };
+ module_platform_driver(rk805_pwrkey_driver);

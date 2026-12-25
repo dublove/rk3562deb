@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+# Start the Rockchip accelerometer so iio-sensor-proxy (Phosh rotation) gets data.
+import fcntl, os, struct
+fd = os.open('/dev/mma8452_daemon', os.O_RDWR)
+fcntl.ioctl(fd, 0x6103)                               # GSENSOR_IOCTL_START
+fcntl.ioctl(fd, 0x40026110, struct.pack('h', 100))    # GSENSOR_IOCTL_APP_SET_RATE
